@@ -521,12 +521,40 @@ Implemented model families:
 | Deep sequence models | MLP, GRU, RNN, CNN, TCN, Transformer, DLinear, iTransformer |
 | Hybrid models | DualStream-FiLM, ConvLSTM-H, TCN-LSTM-H, ConvTCN-H, ConvLSTMTCN-H |
 | Zero-shot foundation models | Chronos-2, TimesFM 2.5, TiRex-2 (`scripts/run_foundation_models.py`) |
-| Online aggregation | COAST, the mixture of the trained models and persistence (`scripts/fusion_mixture_replay.py`) |
+| Online aggregation | COAST with online interval calibration (`scripts/coast_replay.py`) |
 
 Baselines use flattened windows. Keras and Flax models use 3D sequence tensors.
 DLinear and iTransformer are available through the Flax backend.
 
 Training uses validation monitoring, early stopping, and learning-rate scheduling where applicable.
+
+### COAST probabilistic forecasts
+
+Run `python scripts/coast_replay.py --joint` with NumPy for a deterministic synthetic example.
+Use `python scripts/coast_replay.py fold.npz --stride 5 --joint` for one held-out leg.
+The new script implements delayed ML-Poly and adaptive intervals. The earlier
+context-weighted mixture remains in `scripts/fusion_mixture_replay.py`.
+
+Supply numeric arrays in per unit. For each split, `p_val` or `p_test` has shape
+`(experts, origins, leads)` and `y_val` or `y_test` has shape `(origins, leads)`.
+These are the predictions and targets returned by `load_split` in the earlier script
+(positions 1 and 2, counting from zero). Use the same expert order in both splits.
+Put persistence first, followed by the eight trained models and optionally three
+foundation models. Operate on consecutive origins in time order. The paper uses
+25 one-second leads and five samples between origins. Each lead updates only after
+its label arrives. Validation selects a tracking step per expert and initialises
+the offsets. Test starts with fresh weights and those offsets.
+
+The output compares static and adaptive persistence, tracking around the pooled
+point forecast, pooling six tracking steps, and COAST pooling the experts' bounds.
+`--joint` additionally pools all expert/step pairs and requires more memory.
+Steep-ramp interval scores use windows strictly above the leg's 90th ramp percentile.
+Ramp MAPE includes ties and omits targets with absolute value at most 0.0001 PU.
+For each metric, average legs within a voyage before computing the percentage
+reduction against its reference. Average these reductions equally across voyages.
+The demo checks the algorithm only. Confidential ship records and fitted forecasts
+are excluded, so the published vessel-specific numbers cannot be regenerated from the demo.
+
 
 ## Reproduce Results
 
